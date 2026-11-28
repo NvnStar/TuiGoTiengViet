@@ -9,7 +9,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Product diagnostics policy failed' }
 if ($LASTEXITCODE -ne 0) { throw 'Mobile palette differs from Windows' }
 Push-Location (Join-Path $repo 'android')
 try {
-    $tasks = @(':engine:test', ':app:assembleDebug', ':app:lintDebug')
+    $tasks = @(':engine:test', ':app:testDebugUnitTest', ':app:assembleDebug', ':app:lintDebug')
     if ($Device) { $tasks += ':app:assembleDebugAndroidTest' }
     if ($Release) {
         if (!(Test-Path 'keystore.properties')) { throw 'No existing release signing config; do not create or replace a signing key.' }

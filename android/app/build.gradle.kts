@@ -68,4 +68,9 @@ dependencies {
     implementation("com.google.android.flexbox:flexbox:3.0.0")
     // FileProvider for re-pasting clipboard-history images via commitContent.
     implementation("androidx.core:core:1.13.1")
+    testImplementation(kotlin("test"))
+}
+
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    useJUnitPlatform()
 }

@@ -20,6 +20,9 @@ final class KeyboardView: UIView {
 
     weak var listener: Listener?
 
+    /// Called after the key set (and therefore intrinsic height) changes.
+    var onRowsChanged: (() -> Void)?
+
     /// Keyboard skin; themes follow the Laban Key catalog (Shared/KeyboardThemes.swift).
     var theme = KeyboardThemes.current(dark: false) {
         didSet { keys.forEach { styleKey($0) }; setNeedsLayout() }
@@ -260,6 +263,7 @@ final class KeyboardView: UIView {
         updateToggleLabels()
         invalidateIntrinsicContentSize()
         setNeedsLayout()
+        onRowsChanged?()
     }
 
     private func styleKey(_ key: Key) {

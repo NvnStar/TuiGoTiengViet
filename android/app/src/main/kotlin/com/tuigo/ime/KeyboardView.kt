@@ -68,9 +68,7 @@ class KeyboardView @JvmOverloads constructor(
         set(v) {
             if (field == v) return
             field = v
-            rows = currentRows()
-            relayout()
-            invalidate()
+            refreshRows()
         }
 
     /** True when the active input method is VNI — shows VNI tone/mark hints on the number row. */
@@ -78,9 +76,7 @@ class KeyboardView @JvmOverloads constructor(
         set(v) {
             if (field == v) return
             field = v
-            rows = currentRows()
-            relayout()
-            invalidate()
+            refreshRows()
         }
 
     var symbolsPage = false
@@ -92,8 +88,7 @@ class KeyboardView @JvmOverloads constructor(
     fun resetPage() {
         symbolsPage = false
         symbolLevel = 0
-        rows = currentRows()
-        relayout()
+        refreshRows()
     }
 
     /** Edge swipe down packs all keys to one side for one-handed typing.
@@ -164,9 +159,7 @@ class KeyboardView @JvmOverloads constructor(
         set(v) {
             if (field == v) return
             field = v
-            rows = currentRows()
-            relayout()
-            requestLayout()
+            refreshRows()
         }
 
     /** Gboard-style 4x4 keypad for number/phone/date-time fields (PIN, OTP…). */
@@ -178,9 +171,7 @@ class KeyboardView @JvmOverloads constructor(
             field = v
             symbolsPage = false
             symbolLevel = 0
-            rows = currentRows()
-            relayout()
-            requestLayout()
+            refreshRows()
         }
 
     var shifted = false
@@ -402,6 +393,8 @@ class KeyboardView @JvmOverloads constructor(
     /** Height the view is currently measured to (see [onMeasure]); the rows
      *  are squeezed to fill it instead of keeping their natural height. */
     private var measuredH = 0
+    /** Row count [measuredH] belongs to; -1 before the first measurement. */
+    private var measuredForRowCount = -1
     /** Padding baked into [keys] by the last [relayout]. */
     private var laidOutPadTop = 0f
     private var laidOutPadBottom = 0f
@@ -600,6 +593,8 @@ class KeyboardView @JvmOverloads constructor(
             }
             if (b != navInset) {
                 navInset = b
+                invalidateMeasurement()
+                relayout()
                 requestLayout()
             }
             insets
@@ -625,6 +620,7 @@ class KeyboardView @JvmOverloads constructor(
         keyHeight = h
         keyGap = g
         splitGap = s
+        invalidateMeasurement()
         relayout()
         requestLayout()
     }
@@ -658,11 +654,30 @@ class KeyboardView @JvmOverloads constructor(
         val h = (padTop + maxOf(padBottom, navInset.toFloat()) +
             n * keyHeight + (n - 1) * rowGap).roundToInt()
         measuredH = h
+        measuredForRowCount = n
         setMeasuredDimension(w, h)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         relayout()
+    }
+
+    private fun invalidateMeasurement() {
+        measuredH = 0
+        measuredForRowCount = -1
+    }
+
+    private fun refreshRows() {
+        val nextRows = currentRows()
+        val rowCountChanged = nextRows.size != rows.size
+        val needsMeasurement = rowCountChanged || measuredForRowCount != nextRows.size
+        rows = nextRows
+        if (needsMeasurement) {
+            invalidateMeasurement()
+            requestLayout()
+        }
+        relayout()
+        invalidate()
     }
 
     private fun relayout() {
@@ -679,39 +694,28 @@ class KeyboardView @JvmOverloads constructor(
             oneHandedSide > 0 -> (width - 2 * padH) - contentW
             else -> 0f
         }
-        // Rows are laid out to the measured height, which can differ from the
-        // natural row height: a host app re-measuring the IME window, a
-        // configuration switch (app hop, split screen, fullscreen extract
-        // editor) or a late inset re-measure all leave keys taller than the
-        // view — the bottom rows then sit off-screen. Squeeze the padding,
-        // then the gaps, then the keys so every row stays inside the view and
-        // hit-testing matches what is drawn.
         val n = visualRows.size
-        var padTopUsed = padTop
-        var padBottomUsed = maxOf(padBottom, navInset.toFloat())
-        var gapUsed = rowGap
-        var kh = keyHeight
-        if (n > 0) {
-            val avail = when {
-                measuredH > 0 && height > 0 -> minOf(height, measuredH).toFloat()
-                height > 0 -> height.toFloat()
-                else -> Float.MAX_VALUE
-            }
-            val natural = padTopUsed + padBottomUsed + n * kh + (n - 1) * gapUsed
-            if (natural > avail + 0.5f) {
-                val header = (padTopUsed + padBottomUsed).coerceAtMost(avail * 0.2f)
-                val gaps = (n - 1) * gapUsed
-                val scale = ((avail - header) / (n * kh + gaps)).coerceAtLeast(0.1f)
-                kh *= scale
-                gapUsed *= scale
-                padTopUsed = padTop * (header / (padTopUsed + padBottomUsed))
-                padBottomUsed = header - padTopUsed
-            }
+        val measurementIsCurrent = measuredForRowCount == n
+        val availableHeight = if (measurementIsCurrent && measuredH > 0 && height > 0) {
+            minOf(height, measuredH).toFloat()
+        } else {
+            null
         }
-        laidOutPadTop = padTopUsed
-        laidOutPadBottom = padBottomUsed
+        val fit = fitKeyboardRows(
+            rowCount = n,
+            availableHeight = availableHeight,
+            measurementIsCurrent = measurementIsCurrent,
+            preferredKeyHeight = keyHeight,
+            preferredGap = rowGap,
+            preferredPadTop = padTop,
+            preferredPadBottom = maxOf(padBottom, navInset.toFloat()),
+        )
+        val kh = fit.keyHeight
+        val gapUsed = fit.gap
+        laidOutPadTop = fit.padTop
+        laidOutPadBottom = fit.padBottom
         laidOutRowGap = gapUsed
-        var y = padTopUsed
+        var y = fit.padTop
         for (halves in visualRows) {
             val halfW = if (halves.size > 1) (contentW - splitGap) / 2f else contentW
             for (half in halves.indices) {
@@ -1263,17 +1267,13 @@ class KeyboardView @JvmOverloads constructor(
             }
             K.DEL, K.SPACER -> {} // delete fires on down/repeat
             K.MODE -> {
-                val previousCount = rows.size
                 symbolsPage = !symbolsPage
                 symbolLevel = 0
-                rows = currentRows()
-                relayout()
-                if (previousCount != rows.size) requestLayout()
+                refreshRows()
             }
             K.MORE -> {
                 symbolLevel = (symbolLevel + 1) % 3
-                rows = currentRows()
-                relayout()
+                refreshRows()
             }
             K.ENTER -> {
                 manualShift = false

@@ -204,9 +204,9 @@ jobs:
         run: |
           chmod +x gradlew
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            ./gradlew -PtuigoVersion="$TUIGO_VERSION" :engine:test :app:assembleRelease :app:lintRelease --console=plain
+            ./gradlew -PtuigoVersion="$TUIGO_VERSION" :engine:test :app:testDebugUnitTest :app:assembleRelease :app:lintRelease --console=plain
           else
-            ./gradlew -PtuigoVersion="$TUIGO_VERSION" :engine:test :app:assembleDebug :app:lintDebug --console=plain
+            ./gradlew -PtuigoVersion="$TUIGO_VERSION" :engine:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --console=plain
           fi
       - name: Package exact APK variant
         run: |

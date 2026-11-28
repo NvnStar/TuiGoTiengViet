@@ -87,6 +87,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardView.Listener
 
         keyboard = KeyboardView()
         keyboard.listener = self
+        keyboard.onRowsChanged = { [weak self] in self?.updateHeight() }
         keyboard.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(clipBar)
         view.addSubview(keyboard)
